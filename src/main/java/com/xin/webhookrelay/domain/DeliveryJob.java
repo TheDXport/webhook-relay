@@ -48,6 +48,21 @@ public class DeliveryJob {
         this.targetUrl = targetUrl;
     }
 
+    public void markSucceeded() {
+        this.attemptCount++;
+        this.status = JobStatus.SUCCEEDED;
+    }
+
+    public void scheduleRetry(Instant nextAttemptAt) {
+        this.attemptCount++;
+        this.nextAttemptAt = nextAttemptAt;
+    }
+
+    public void markDead() {
+        this.attemptCount++;
+        this.status = JobStatus.DEAD;
+    }
+    
     public Long getId() { return id; }
     public Event getEvent() { return event; }
     public String getTargetUrl() { return targetUrl; }

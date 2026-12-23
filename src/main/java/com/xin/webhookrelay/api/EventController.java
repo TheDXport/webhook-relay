@@ -2,6 +2,7 @@ package com.xin.webhookrelay.api;
 
 import com.xin.webhookrelay.domain.Event;
 import com.xin.webhookrelay.domain.JobStatus;
+import com.xin.webhookrelay.repository.DeliveryAttemptRepository;
 import com.xin.webhookrelay.repository.DeliveryJobRepository;
 import com.xin.webhookrelay.repository.EventRepository;
 import org.springframework.data.domain.PageRequest;
@@ -20,10 +21,13 @@ public class EventController {
 
     private final EventRepository events;
     private final DeliveryJobRepository jobs;
+    private final DeliveryAttemptRepository attempts;
 
-    public EventController(EventRepository events, DeliveryJobRepository jobs) {
+    public EventController(EventRepository events, DeliveryJobRepository jobs,
+                           DeliveryAttemptRepository attempts) {
         this.events = events;
         this.jobs = jobs;
+        this.attempts = attempts;
     }
 
     // Example: GET /api/events?endpointId=1&status=PENDING&page=0&size=20
@@ -48,6 +52,7 @@ public class EventController {
     public EventDetail get(@PathVariable Long id) {
         Event event = events.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
-        return EventDetail.from(event, jobs.findByEventIdOrderByIdAsc(id));
+        return EventDetail.from(event, jobs.findByEventIdOrderByIdAsc(id),
+                job -> attempts.findByJobIdOrderByIdAsc(job.getId()));
     }
 }

@@ -4,9 +4,6 @@ A self-hosted webhook relay: it catches webhooks from services like Stripe and G
 stores them in PostgreSQL, delivers them to your app with automatic retries,
 and lets you replay any event.
 
-## Status
-Work in progress. Day 1: database schema with Flyway migrations.
-
 ## Run it locally
 Requires Docker and Java 25.
 
