@@ -49,13 +49,14 @@ public class Event {
     protected Event() {
     }
 
-    public Event(Endpoint endpoint, Map<String, String> headers, String contentType,
-                 String bodyRaw, String bodyJson) {
+        public Event(Endpoint endpoint, Map<String, String> headers, String contentType,
+                 String bodyRaw, String bodyJson, Boolean signatureValid) {
         this.endpoint = endpoint;
         this.headers = headers;
         this.contentType = contentType;
         this.bodyRaw = bodyRaw;
         this.bodyJson = bodyJson;
+        this.signatureValid = signatureValid;
     }
 
     public Long getId() { return id; }

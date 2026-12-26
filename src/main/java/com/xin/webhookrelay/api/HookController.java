@@ -1,10 +1,13 @@
 package com.xin.webhookrelay.api;
 
-import com.xin.webhookrelay.domain.Event;
+import com.xin.webhookrelay.service.IngestResult;
 import com.xin.webhookrelay.service.IngestService;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.xin.webhookrelay.service.IngestResult;
+import org.springframework.http.HttpStatus;
 
 import java.util.Map;
 import java.util.TreeMap;
@@ -19,14 +22,21 @@ public class HookController {
         this.ingestService = ingestService;
     }
 
-    @PostMapping("/hooks/{token}")
-    public ResponseEntity<Map<String, Long>> receive(@PathVariable String token,
-                                                     @RequestHeader HttpHeaders headers,
-                                                     @RequestBody(required = false) String body) {
-        Event event = ingestService.ingest(token, flatten(headers),
+        @PostMapping("/hooks/{token}")
+    public ResponseEntity<Map<String, Object>> receive(@PathVariable String token,
+                                                       @RequestHeader HttpHeaders headers,
+                                                       @RequestBody(required = false) String body) {
+        IngestResult result = ingestService.ingest(token, flatten(headers),
                 headers.getFirst(HttpHeaders.CONTENT_TYPE), body);
+        Long eventId = result.event().getId();
+
+        if (!result.accepted()) {
+            // Saved for the record, but NOT delivered.
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("eventId", eventId, "error", "Invalid or missing signature"));
+        }
         // 202 Accepted = "got it, will deliver later". Reply fast so the sender never times out.
-        return ResponseEntity.accepted().body(Map.of("eventId", event.getId()));
+        return ResponseEntity.accepted().body(Map.of("eventId", eventId));
     }
 
     // Header names lowercased; a header sent twice becomes "a, b".

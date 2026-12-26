@@ -7,12 +7,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
+import java.util.List;
 import java.time.Instant;
 
 public interface EventRepository extends JpaRepository<Event, Long> {
 
-    // Each filter is optional: when a parameter is null, its line matches everything.
     @Query("""
             select e from Event e
             where (:endpointId is null or e.endpoint.id = :endpointId)
@@ -26,4 +25,20 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                        @Param("from") Instant from,
                        @Param("to") Instant to,
                        Pageable pageable);
+
+    @Query("""
+            select e from Event e
+            where (:endpointId is null or e.endpoint.id = :endpointId)
+              and (cast(:from as Instant) is null or e.receivedAt >= :from)
+              and (cast(:to as Instant) is null or e.receivedAt < :to)
+              and exists (select j from DeliveryJob j
+                          where j.event = e and j.status = com.xin.webhookrelay.domain.JobStatus.DEAD)
+              and not exists (select j2 from DeliveryJob j2
+                              where j2.event = e and j2.status <> com.xin.webhookrelay.domain.JobStatus.DEAD)
+            order by e.receivedAt
+            """)
+    List<Event> findReplayable(@Param("endpointId") Long endpointId,
+                               @Param("from") Instant from,
+                               @Param("to") Instant to);
+
 }

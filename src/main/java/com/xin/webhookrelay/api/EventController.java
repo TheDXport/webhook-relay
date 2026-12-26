@@ -15,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 
+import com.xin.webhookrelay.domain.DeliveryJob;
+import com.xin.webhookrelay.service.ReplayService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/events")
 public class EventController {
@@ -22,12 +28,14 @@ public class EventController {
     private final EventRepository events;
     private final DeliveryJobRepository jobs;
     private final DeliveryAttemptRepository attempts;
+    private final ReplayService replayService;
 
     public EventController(EventRepository events, DeliveryJobRepository jobs,
-                           DeliveryAttemptRepository attempts) {
+                           DeliveryAttemptRepository attempts, ReplayService replayService) {
         this.events = events;
         this.jobs = jobs;
         this.attempts = attempts;
+        this.replayService = replayService;
     }
 
     // Example: GET /api/events?endpointId=1&status=PENDING&page=0&size=20
@@ -54,5 +62,22 @@ public class EventController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
         return EventDetail.from(event, jobs.findByEventIdOrderByIdAsc(id),
                 job -> attempts.findByJobIdOrderByIdAsc(job.getId()));
+    }
+
+    @PostMapping("/{id}/replay")
+    public ResponseEntity<Map<String, Object>> replay(@PathVariable Long id,
+                                                      @Valid @RequestBody(required = false) ReplayRequest request) {
+        String override = request == null ? null : request.targetUrl();
+        DeliveryJob job = replayService.replayOne(id, override);
+        return ResponseEntity.accepted().body(Map.of("jobId", job.getId(), "targetUrl", job.getTargetUrl()));
+    }
+
+    @PostMapping("/replay")
+    public ResponseEntity<Map<String, Integer>> replayFailed(
+            @RequestParam(required = false) Long endpointId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        int count = replayService.replayFailed(endpointId, from, to);
+        return ResponseEntity.accepted().body(Map.of("replayed", count));
     }
 }
