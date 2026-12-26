@@ -22,10 +22,10 @@ public class DeliveryProcessor {
     private final DeliveryJobRepository jobs;
     private final DeliveryAttemptRepository attempts;
     private final WebhookSender sender;
-    private final RetryPolicy retryPolicy;
+    private final RetryPolicyTest retryPolicy;
 
     public DeliveryProcessor(DeliveryJobRepository jobs, DeliveryAttemptRepository attempts,
-                             WebhookSender sender, RetryPolicy retryPolicy) {
+                             WebhookSender sender, RetryPolicyTest retryPolicy) {
         this.jobs = jobs;
         this.attempts = attempts;
         this.sender = sender;

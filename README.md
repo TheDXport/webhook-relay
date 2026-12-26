@@ -16,3 +16,6 @@ Health check: http://localhost:8080/actuator/health
 
 ## Tech
 Java, Spring Boot, PostgreSQL, Flyway, Docker Compose
+
+## Test
+./mvnw test
