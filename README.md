@@ -1,5 +1,7 @@
 # Rebound
 
+![CI](https://github.com/TheDXport/webhook-relay/actions/workflows/ci.yml)
+
 A self-hosted webhook relay: it catches webhooks from services like Stripe and GitHub,
 stores them in PostgreSQL, delivers them to your app with automatic retries,
 and lets you replay any event.
