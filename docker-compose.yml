@@ -9,11 +9,27 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d webhook_relay"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   target:
     image: mendhak/http-https-echo
     ports:
       - "9000:8080"
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Inside Docker, "localhost" is the app's own container. The database is at "db".
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/webhook_relay
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:
