@@ -13,6 +13,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.net.URI;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -77,5 +79,17 @@ class ErrorResponseTests {
         mvc.perform(post("/api/events/1/reply").header("X-API-Key", KEY))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("No such endpoint"));
+    }
+
+    @Test
+    void encodedApiPathStillNeedsAKey() throws Exception {
+        mvc.perform(get(URI.create("/%61pi/events")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void semicolonApiPathStillNeedsAKey() throws Exception {
+        mvc.perform(get("/api;x/events"))
+                .andExpect(status().isUnauthorized());
     }
 }

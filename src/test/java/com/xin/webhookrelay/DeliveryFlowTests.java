@@ -184,6 +184,21 @@ class DeliveryFlowTests {
     }
 
     @Test
+    void rejectsABodyOverOneMegabyteAndStoresNothing() throws Exception {
+        String token = createCatchUrl(null);
+
+        mvc.perform(post("/hooks/" + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new byte[1_048_576 + 1]))
+                .andExpect(status().isContentTooLarge());
+
+        Integer eventCount = jdbc.queryForObject(
+                "SELECT count(*) FROM events e JOIN endpoints p ON p.id = e.endpoint_id WHERE p.token = ?",
+                Integer.class, token);
+        assertThat(eventCount).isZero();
+    }
+
+    @Test
     void apiNeedsAKey() throws Exception {
         mvc.perform(get("/api/endpoints")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/endpoints").header("X-API-Key", "rk_wrong")).andExpect(status().isUnauthorized());
