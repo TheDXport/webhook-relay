@@ -10,7 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 // Handles ONE job per call, inside one transaction:
 // claim it -> send it -> record the attempt -> update the job -> commit (releases the lock).
@@ -23,6 +27,8 @@ public class DeliveryProcessor {
     private final DeliveryAttemptRepository attempts;
     private final WebhookSender sender;
     private final RetryPolicy retryPolicy;
+    // Target URLs this process is sending to right now, so a slow target holds at most one worker.
+    private final Set<String> busyTargets = ConcurrentHashMap.newKeySet();
 
     public DeliveryProcessor(DeliveryJobRepository jobs, DeliveryAttemptRepository attempts,
                              WebhookSender sender, RetryPolicy retryPolicy) {
@@ -35,11 +41,29 @@ public class DeliveryProcessor {
     /** @return true if a job was processed, false if nothing was due */
     @Transactional
     public boolean processNextJob() {
-        Optional<DeliveryJob> claimed = jobs.claimNextDueJob();
-        if (claimed.isEmpty()) {
-            return false;
+        DeliveryJob job;
+        // Snapshot, claim and mark as one step, else threads waking together all claim the same busy URL.
+        synchronized (busyTargets) {
+            List<String> busy = new ArrayList<>(busyTargets);
+            busy.add(""); // can't be a URL; keeps the list non-empty
+            Optional<DeliveryJob> claimed = jobs.claimNextDueJob(busy);
+            if (claimed.isEmpty()) {
+                return false;
+            }
+            job = claimed.get();
+            busyTargets.add(job.getTargetUrl());
         }
-        DeliveryJob job = claimed.get();
+        // shortcut: the limit is per process, so N instances can send to one URL N at a time; add a DB-side per-target lock if a target needs a global limit.
+        try {
+            deliver(job);
+        } finally {
+            busyTargets.remove(job.getTargetUrl());
+        }
+        return true;
+        // Leaving the method commits: the job's new status and the attempt row are saved together.
+    }
+
+    private void deliver(DeliveryJob job) {
         int attemptNumber = job.getAttemptCount() + 1;
 
         DeliveryResult result = sender.send(job.getEvent(), job.getTargetUrl(), attemptNumber);
@@ -60,7 +84,5 @@ public class DeliveryProcessor {
                         job.getId(), attemptNumber, result.error());
             }
         }
-        return true;
-        // Leaving the method commits: the job's new status and the attempt row are saved together.
     }
 }

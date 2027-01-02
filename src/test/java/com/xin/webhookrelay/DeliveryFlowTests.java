@@ -57,10 +57,14 @@ class DeliveryFlowTests {
 
     // Creates a catch URL pointing at the fake target and returns its token.
     private String createCatchUrl(String signingSecret) throws Exception {
+        return createCatchUrl(target.url(), signingSecret);
+    }
+
+    private String createCatchUrl(String targetUrl, String signingSecret) throws Exception {
         String secretJson = signingSecret == null ? "" : ",\"signingSecret\":\"" + signingSecret + "\"";
         String json = mvc.perform(post("/api/endpoints").header("X-API-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"test\",\"targetUrl\":\"" + target.url() + "\"" + secretJson + "}"))
+                        .content("{\"name\":\"test\",\"targetUrl\":\"" + targetUrl + "\"" + secretJson + "}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String catchUrl = JsonPath.read(json, "$.catchUrl");
@@ -196,6 +200,28 @@ class DeliveryFlowTests {
                 "SELECT count(*) FROM events e JOIN endpoints p ON p.id = e.endpoint_id WHERE p.token = ?",
                 Integer.class, token);
         assertThat(eventCount).isZero();
+    }
+
+    @Test
+    void slowTargetDoesNotDelayOtherTargets() throws Exception {
+        FakeTarget slow = new FakeTarget();
+        try {
+            slow.respondAfter(Duration.ofSeconds(12)); // past the relay's 10 s timeout: each try costs ~10 s
+            String slowToken = createCatchUrl(slow.url(), null);
+            String fastToken = createCatchUrl(null);
+
+            for (int i = 0; i < 6; i++) {
+                sendWebhook(slowToken, "{\"slow\":" + i + "}");
+            }
+            long fastEventId = sendWebhook(fastToken, "{\"fast\":true}");
+
+            // Queued last, but must not wait behind the slow target's ~10 s attempts.
+            await().atMost(Duration.ofSeconds(8)).until(() -> "SUCCEEDED".equals(latestJobStatus(fastEventId)));
+        } finally {
+            // Drop the slow jobs: retries would hold the worker in later tests, and DEAD ones would skew bulk replay.
+            jdbc.update("DELETE FROM delivery_jobs WHERE target_url = ?", slow.url());
+            slow.close();
+        }
     }
 
     @Test
