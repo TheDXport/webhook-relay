@@ -38,6 +38,14 @@ class SignatureVerifierTest {
     }
 
     @Test
+    void acceptsAStripeSignatureWhileTheSecretIsBeingRolled() throws Exception {
+        long t = now.getEpochSecond();
+        // Our secret's signature comes first; the last v1 is for a different (new) secret.
+        var headers = Map.of("stripe-signature", stripeHeader(t, BODY) + ",v1=" + "ab".repeat(32));
+        assertThat(verifier.verify(headers, BODY, SECRET, now)).isTrue();
+    }
+
+    @Test
     void rejectsAStripeBodyThatWasChanged() throws Exception {
         long t = now.getEpochSecond();
         var headers = Map.of("stripe-signature", stripeHeader(t, BODY));
