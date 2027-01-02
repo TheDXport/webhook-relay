@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 
 // Checks that a webhook really came from Stripe or GitHub, using the shared signing secret.
@@ -35,14 +37,15 @@ public class SignatureVerifier {
     // Signed text is "<t>.<raw body>".
     private boolean verifyStripe(String header, String rawBody, String secret, Instant now) {
         String timestamp = null;
-        String signature = null;
+        // While a secret is being rolled, Stripe sends one v1 per active secret.
+        List<String> signatures = new ArrayList<>();
         for (String part : header.split(",")) {
             String[] kv = part.trim().split("=", 2);
             if (kv.length != 2) continue;
             if (kv[0].equals("t")) timestamp = kv[1];
-            if (kv[0].equals("v1")) signature = kv[1];
+            if (kv[0].equals("v1")) signatures.add(kv[1]);
         }
-        if (timestamp == null || signature == null) {
+        if (timestamp == null || signatures.isEmpty()) {
             return false;
         }
         long seconds;
@@ -55,7 +58,8 @@ public class SignatureVerifier {
         if (age.compareTo(STRIPE_TOLERANCE) > 0) {
             return false;
         }
-        return constantTimeEquals(hmacSha256Hex(secret, timestamp + "." + rawBody), signature);
+        String expected = hmacSha256Hex(secret, timestamp + "." + rawBody);
+        return signatures.stream().anyMatch(s -> constantTimeEquals(expected, s));
     }
 
     // Header looks like: sha256=<hex>. Signed text is just the raw body.
